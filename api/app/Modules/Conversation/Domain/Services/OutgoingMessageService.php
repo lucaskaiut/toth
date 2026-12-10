@@ -43,11 +43,18 @@ class OutgoingMessageService
     private function sendWhatsApp(Conversation $conversation, string $content): void
     {
         $config = new CompanyConfigResolver($conversation->company_id);
-        $instanceName = (string) $config->get('evolution.instance_name', '');
+        $metaPhoneNumberId = (string) $config->get('whatsapp.meta.phone_number_id', '');
+        $instanceName = $metaPhoneNumberId !== ''
+            ? $metaPhoneNumberId
+            : (string) $config->get('evolution.instance_name', '');
 
         if ($instanceName === '') {
             return;
         }
+
+        $accessToken = $metaPhoneNumberId !== ''
+            ? (string) $config->get('whatsapp.meta.access_token', '')
+            : '';
 
         $conversation->loadMissing('lead');
 
@@ -55,6 +62,7 @@ class OutgoingMessageService
             phone: $conversation->lead->phone,
             content: $content,
             instanceName: $instanceName,
+            accessToken: $accessToken !== '' ? $accessToken : null,
         ));
     }
 }

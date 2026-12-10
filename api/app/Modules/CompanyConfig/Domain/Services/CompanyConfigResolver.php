@@ -4,6 +4,7 @@ namespace App\Modules\CompanyConfig\Domain\Services;
 
 use App\Modules\CompanyConfig\Domain\Enums\CompanyConfigType;
 use App\Modules\CompanyConfig\Domain\Models\CompanyConfig;
+use App\Modules\CompanyConfig\Domain\Support\CompanyConfigSecret;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Support\Facades\Cache;
 
@@ -25,7 +26,12 @@ class CompanyConfigResolver
             return $default;
         }
 
-        return $this->castValue($configs[$key]['value'], $configs[$key]['type']);
+        $rawValue = $configs[$key]['value'];
+        if (CompanyConfigSecret::isSecretKey($key)) {
+            $rawValue = CompanyConfigSecret::decrypt($rawValue);
+        }
+
+        return $this->castValue($rawValue, $configs[$key]['type']);
     }
 
     public function has(string $key): bool

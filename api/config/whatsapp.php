@@ -12,4 +12,11 @@ return [
         'CONNECTION_UPDATE',
         'SEND_MESSAGE',
     ],
+    'meta' => [
+        'graph_url' => env('WHATSAPP_META_GRAPH_URL', 'https://graph.facebook.com'),
+        'graph_version' => env('WHATSAPP_META_GRAPH_VERSION', 'v22.0'),
+        'access_token' => env('WHATSAPP_META_ACCESS_TOKEN', ''),
+        'app_secret' => env('WHATSAPP_META_APP_SECRET', ''),
+        'verify_token' => env('WHATSAPP_META_VERIFY_TOKEN', ''),
+    ],
 ];

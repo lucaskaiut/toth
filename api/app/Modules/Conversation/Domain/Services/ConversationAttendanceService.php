@@ -4,10 +4,15 @@ namespace App\Modules\Conversation\Domain\Services;
 
 use App\Modules\Conversation\Domain\Enums\ConversationAttendanceStatus;
 use App\Modules\Conversation\Domain\Models\Conversation;
+use App\Modules\FollowUp\Domain\Services\FollowUpService;
 use App\Modules\Realtime\Events\ConversationUpdated;
 
 class ConversationAttendanceService
 {
+    public function __construct(
+        private readonly FollowUpService $followUpService,
+    ) {}
+
     public function allowsAiProcessing(Conversation $conversation): bool
     {
         return $conversation->attendance_status->allowsAiProcessing();
@@ -19,6 +24,13 @@ class ConversationAttendanceService
     ): Conversation {
         $conversation->attendance_status = $status;
         $conversation->save();
+
+        if (! $status->allowsAiProcessing()) {
+            $reason = $status === ConversationAttendanceStatus::Closed
+                ? 'conversation_closed'
+                : 'human_handoff';
+            $this->followUpService->cancelPendingForConversation($conversation->id, $reason);
+        }
 
         $fresh = $conversation->fresh(['lead.pipelineStage']);
 
