@@ -16,6 +16,23 @@ class CompanyWhatsAppSetupService
 
     public function connect(Company $company): array
     {
+        $config = new CompanyConfigResolver($company->id);
+        $driver = (string) $config->get('whatsapp.driver', config('whatsapp.driver', 'evolution'));
+
+        if ($driver === 'meta_cloud') {
+            $phoneNumberId = (string) $config->get('whatsapp.meta.phone_number_id', '');
+            $hasToken = (string) $config->get('whatsapp.meta.access_token', '') !== '';
+
+            return [
+                'provider' => 'meta_cloud',
+                'instance_name' => $phoneNumberId,
+                'pairing_code' => null,
+                'code' => null,
+                'base64' => null,
+                'configured' => $phoneNumberId !== '' && $hasToken,
+            ];
+        }
+
         $instanceName = $this->resolveInstanceName($company);
 
         $result = $this->whatsAppClient->connectInstance($instanceName);
@@ -25,15 +42,38 @@ class CompanyWhatsAppSetupService
         }
 
         return [
+            'provider' => 'evolution',
             'instance_name' => $instanceName,
             'pairing_code' => $result->pairingCode,
             'code' => $result->code,
             'base64' => $result->base64,
+            'configured' => true,
         ];
     }
 
     public function connectionState(Company $company): array
     {
+        $config = new CompanyConfigResolver($company->id);
+        $driver = (string) $config->get('whatsapp.driver', config('whatsapp.driver', 'evolution'));
+
+        if ($driver === 'meta_cloud') {
+            $phoneNumberId = (string) $config->get('whatsapp.meta.phone_number_id', '');
+            $hasToken = (string) $config->get('whatsapp.meta.access_token', '') !== '';
+            $connected = $phoneNumberId !== '' && $hasToken;
+
+            if ($connected && $company->status !== CompanyStatus::Active) {
+                $company->update(['status' => CompanyStatus::Active]);
+            }
+
+            return [
+                'provider' => 'meta_cloud',
+                'instance_name' => $phoneNumberId,
+                'state' => $connected ? 'open' : 'pending_credentials',
+                'connected' => $connected,
+                'company_status' => $company->fresh()->status->value,
+            ];
+        }
+
         $instanceName = $this->resolveInstanceName($company);
         $result = $this->whatsAppClient->getConnectionState($instanceName);
 
@@ -48,6 +88,7 @@ class CompanyWhatsAppSetupService
         }
 
         return [
+            'provider' => 'evolution',
             'instance_name' => $instanceName,
             'state' => $result->state,
             'connected' => $connected,

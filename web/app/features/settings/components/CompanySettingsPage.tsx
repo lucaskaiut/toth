@@ -6,6 +6,7 @@ import { FormField } from "~/components/ui/FormField";
 import { Input } from "~/components/ui/Input";
 import { Spinner } from "~/components/ui/Spinner";
 import { companyConfigsApi, type CompanyConfigType } from "~/lib/api/company-configs.api";
+import { followUpsApi, type FollowUpRule } from "~/lib/api/follow-ups.api";
 import { COMPANY_CONFIGS_QUERY_KEY } from "~/lib/crm/constants";
 import type { CompanyConfig } from "~/types/crm";
 
@@ -90,6 +91,10 @@ export function CompanySettingsPage() {
   const aiBaseUrl = useMemo(() => rows.find((r) => r.key === "ai.base_url")?.value ?? "", [rows]);
   const aiApiKey = useMemo(() => rows.find((r) => r.key === "ai.api_key")?.value ?? "", [rows]);
   const aiModel = useMemo(() => rows.find((r) => r.key === "ai.model")?.value ?? "", [rows]);
+  const aiTranscriptionModel = useMemo(
+    () => rows.find((r) => r.key === "ai.transcription_model")?.value ?? "gpt-4o-mini-transcribe",
+    [rows],
+  );
   const embeddingModel = useMemo(
     () => rows.find((r) => r.key === "embedding.model")?.value ?? "",
     [rows],
@@ -98,6 +103,66 @@ export function CompanySettingsPage() {
     () => rows.find((r) => r.key === "ai.system_prompt")?.value ?? "",
     [rows],
   );
+
+  const whatsappDriver = useMemo(
+    () => rows.find((r) => r.key === "whatsapp.driver")?.value ?? "meta_cloud",
+    [rows],
+  );
+  const metaPhoneNumberId = useMemo(
+    () => rows.find((r) => r.key === "whatsapp.meta.phone_number_id")?.value ?? "",
+    [rows],
+  );
+  const metaAccessToken = useMemo(
+    () => rows.find((r) => r.key === "whatsapp.meta.access_token")?.value ?? "",
+    [rows],
+  );
+  const metaAppSecret = useMemo(
+    () => rows.find((r) => r.key === "whatsapp.meta.app_secret")?.value ?? "",
+    [rows],
+  );
+  const metaVerifyToken = useMemo(
+    () => rows.find((r) => r.key === "whatsapp.meta.verify_token")?.value ?? "",
+    [rows],
+  );
+
+  const followUpRulesQuery = useQuery({
+    queryKey: ["follow-ups", "rules"],
+    queryFn: () => followUpsApi.listRules(),
+  });
+  const [ruleDrafts, setRuleDrafts] = useState<Record<number, FollowUpRule>>({});
+
+  useEffect(() => {
+    if (!followUpRulesQuery.data?.data) return;
+    const next: Record<number, FollowUpRule> = {};
+    for (const rule of followUpRulesQuery.data.data) {
+      next[rule.id] = rule;
+    }
+    setRuleDrafts(next);
+  }, [followUpRulesQuery.data?.data]);
+
+  const updateRuleMutation = useMutation({
+    mutationFn: (rule: FollowUpRule) =>
+      followUpsApi.updateRule(rule.id, {
+        name: rule.name,
+        delay_hours: rule.delay_hours,
+        template_name: rule.template_name,
+        template_language: rule.template_language,
+        message_content: rule.message_content,
+        is_active: rule.is_active,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["follow-ups", "rules"] });
+      setSuccessMessage("Régua de follow-up atualizada.");
+      setErrorMessage(null);
+      window.setTimeout(() => setSuccessMessage(null), 2500);
+    },
+    onError: (error) => {
+      setSuccessMessage(null);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Não foi possível atualizar a régua de follow-up.",
+      );
+    },
+  });
 
   const integrationEnabled = useMemo(
     () => rows.find((r) => r.key === "integration.enabled")?.value === "true",
@@ -228,6 +293,26 @@ export function CompanySettingsPage() {
               </FormField>
 
               <FormField
+                id="ai.transcription_model"
+                label="Modelo de transcrição de áudio"
+                hint="Usado na transcrição automática de áudios (BYOK). Padrão: gpt-4o-mini-transcribe"
+              >
+                <Input
+                  id="ai.transcription_model"
+                  value={aiTranscriptionModel}
+                  onChange={(e) =>
+                    setRows((current) =>
+                      upsertRow(current, "ai.transcription_model", {
+                        key: "ai.transcription_model",
+                        type: "string",
+                        value: e.target.value,
+                      }),
+                    )
+                  }
+                />
+              </FormField>
+
+              <FormField
                 id="embedding.model"
                 label="Modelo de embedding"
                 hint="Usa a mesma URL e API key da IA. Ex.: nomic-embed-text"
@@ -268,6 +353,237 @@ export function CompanySettingsPage() {
                 />
               </FormField>
             </div>
+          </section>
+
+          <section className="ui-panel p-5">
+            <div className="mb-4">
+              <h2 className="text-base font-semibold">WhatsApp (Meta Cloud API)</h2>
+              <p className="text-sm text-muted">
+                Credenciais oficiais por empresa (criptografadas em repouso).
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-4">
+              <FormField id="whatsapp.driver" label="Provedor">
+                <select
+                  id="whatsapp.driver"
+                  value={whatsappDriver}
+                  onChange={(e) =>
+                    setRows((current) =>
+                      upsertRow(current, "whatsapp.driver", {
+                        key: "whatsapp.driver",
+                        type: "string",
+                        value: e.target.value,
+                      }),
+                    )
+                  }
+                  className="ui-field px-2"
+                >
+                  <option value="meta_cloud">Meta WhatsApp Cloud API (oficial)</option>
+                  <option value="evolution">Evolution API</option>
+                </select>
+              </FormField>
+
+              <FormField
+                id="whatsapp.meta.phone_number_id"
+                label="Phone Number ID"
+                hint="Identificador do número na Meta Cloud API."
+              >
+                <Input
+                  id="whatsapp.meta.phone_number_id"
+                  value={metaPhoneNumberId}
+                  onChange={(e) =>
+                    setRows((current) =>
+                      upsertRow(current, "whatsapp.meta.phone_number_id", {
+                        key: "whatsapp.meta.phone_number_id",
+                        type: "string",
+                        value: e.target.value,
+                      }),
+                    )
+                  }
+                />
+              </FormField>
+
+              <FormField
+                id="whatsapp.meta.access_token"
+                label="Access Token"
+                hint="Token permanente da Meta Cloud API (mascarado após salvar)."
+              >
+                <Input
+                  id="whatsapp.meta.access_token"
+                  type="password"
+                  value={metaAccessToken}
+                  onChange={(e) =>
+                    setRows((current) =>
+                      upsertRow(current, "whatsapp.meta.access_token", {
+                        key: "whatsapp.meta.access_token",
+                        type: "string",
+                        value: e.target.value,
+                      }),
+                    )
+                  }
+                />
+              </FormField>
+
+              <FormField
+                id="whatsapp.meta.app_secret"
+                label="App Secret"
+                hint="Validação de assinatura HMAC-SHA256 do webhook."
+              >
+                <Input
+                  id="whatsapp.meta.app_secret"
+                  type="password"
+                  value={metaAppSecret}
+                  onChange={(e) =>
+                    setRows((current) =>
+                      upsertRow(current, "whatsapp.meta.app_secret", {
+                        key: "whatsapp.meta.app_secret",
+                        type: "string",
+                        value: e.target.value,
+                      }),
+                    )
+                  }
+                />
+              </FormField>
+
+              <FormField
+                id="whatsapp.meta.verify_token"
+                label="Webhook Verify Token"
+                hint="Token do handshake GET /api/webhooks/whatsapp."
+              >
+                <Input
+                  id="whatsapp.meta.verify_token"
+                  type="password"
+                  value={metaVerifyToken}
+                  onChange={(e) =>
+                    setRows((current) =>
+                      upsertRow(current, "whatsapp.meta.verify_token", {
+                        key: "whatsapp.meta.verify_token",
+                        type: "string",
+                        value: e.target.value,
+                      }),
+                    )
+                  }
+                />
+              </FormField>
+            </div>
+          </section>
+
+          <section className="ui-panel p-5">
+            <div className="mb-4">
+              <h2 className="text-base font-semibold">Follow-ups automáticos (D+1 / D+3)</h2>
+              <p className="text-sm text-muted">
+                Enviados automaticamente após silêncio do lead (cancelados se o lead responder ou houver atendimento humano).
+              </p>
+            </div>
+
+            {followUpRulesQuery.isLoading ? (
+              <p className="text-sm text-muted">Carregando réguas...</p>
+            ) : (
+              <div className="flex flex-col gap-4">
+                {Object.values(ruleDrafts).map((rule) => (
+                  <div
+                    key={rule.id}
+                    className="flex flex-col gap-3 rounded-lg border border-black/10 p-4"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold">{rule.name} ({rule.code})</span>
+                      <label className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={rule.is_active}
+                          onChange={(e) =>
+                            setRuleDrafts((prev) => ({
+                              ...prev,
+                              [rule.id]: { ...rule, is_active: e.target.checked },
+                            }))
+                          }
+                        />
+                        Ativa
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <FormField id={`fu-delay-${rule.id}`} label="Atraso (horas)">
+                        <Input
+                          id={`fu-delay-${rule.id}`}
+                          type="number"
+                          min={1}
+                          max={720}
+                          value={String(rule.delay_hours)}
+                          onChange={(e) =>
+                            setRuleDrafts((prev) => ({
+                              ...prev,
+                              [rule.id]: {
+                                ...rule,
+                                delay_hours: Number(e.target.value) || 24,
+                              },
+                            }))
+                          }
+                        />
+                      </FormField>
+
+                      <FormField
+                        id={`fu-tpl-${rule.id}`}
+                        label="Template Meta"
+                        hint="Usado fora da janela de 24h"
+                      >
+                        <Input
+                          id={`fu-tpl-${rule.id}`}
+                          value={rule.template_name ?? ""}
+                          onChange={(e) =>
+                            setRuleDrafts((prev) => ({
+                              ...prev,
+                              [rule.id]: {
+                                ...rule,
+                                template_name: e.target.value || null,
+                              },
+                            }))
+                          }
+                        />
+                      </FormField>
+
+                      <FormField id={`fu-lang-${rule.id}`} label="Idioma">
+                        <Input
+                          id={`fu-lang-${rule.id}`}
+                          value={rule.template_language}
+                          onChange={(e) =>
+                            setRuleDrafts((prev) => ({
+                              ...prev,
+                              [rule.id]: { ...rule, template_language: e.target.value },
+                            }))
+                          }
+                        />
+                      </FormField>
+                    </div>
+
+                    <FormField id={`fu-msg-${rule.id}`} label="Mensagem de fallback">
+                      <Input
+                        id={`fu-msg-${rule.id}`}
+                        value={rule.message_content}
+                        onChange={(e) =>
+                          setRuleDrafts((prev) => ({
+                            ...prev,
+                            [rule.id]: { ...rule, message_content: e.target.value },
+                          }))
+                        }
+                      />
+                    </FormField>
+
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        isLoading={updateRuleMutation.isPending}
+                        onClick={() => updateRuleMutation.mutate(rule)}
+                      >
+                        Salvar régua
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           <section className="ui-panel p-5">
