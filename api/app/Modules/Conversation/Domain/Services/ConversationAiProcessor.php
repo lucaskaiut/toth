@@ -11,6 +11,7 @@ use App\Modules\CompanyConfig\Domain\Services\CompanyConfigResolver;
 use App\Modules\Conversation\Domain\Enums\MessageOrigin;
 use App\Modules\Conversation\Domain\Models\Conversation;
 use App\Modules\ExternalIntegration\Domain\Services\ExternalToolService;
+use App\Modules\FollowUp\Domain\Services\FollowUpService;
 use App\Modules\IntegrationLog\Domain\Services\IntegrationLogService;
 use App\Modules\Lead\Domain\Services\LeadService;
 use App\Modules\Realtime\Events\LeadStageChanged;
@@ -31,6 +32,7 @@ class ConversationAiProcessor
         private readonly IntegrationLogService $integrationLogService,
         private readonly ConversationAttendanceService $attendanceService,
         private readonly WhatsAppClient $whatsAppClient,
+        private readonly FollowUpService $followUpService,
     ) {}
 
     public function process(Conversation $conversation): void
@@ -127,6 +129,10 @@ class ConversationAiProcessor
 
                 broadcast(new MessageCreated($companyId, $aiMessage))->toOthers();
                 $this->sendWhatsApp($lead->phone, $aiResponse->message, $config);
+
+                if (! $aiResponse->requiresHandoff) {
+                    $this->followUpService->scheduleForConversation($conversation);
+                }
             }
 
             broadcast(new \App\Modules\Realtime\Events\ConversationUpdated($companyId, $conversation->fresh(['lead.pipelineStage'])))->toOthers();
@@ -153,16 +159,24 @@ class ConversationAiProcessor
 
     private function sendWhatsApp(string $phone, string $content, CompanyConfigResolver $config): void
     {
-        $instanceName = (string) $config->get('evolution.instance_name', '');
+        $metaPhoneNumberId = (string) $config->get('whatsapp.meta.phone_number_id', '');
+        $instanceName = $metaPhoneNumberId !== ''
+            ? $metaPhoneNumberId
+            : (string) $config->get('evolution.instance_name', '');
 
         if ($instanceName === '') {
             return;
         }
 
+        $accessToken = $metaPhoneNumberId !== ''
+            ? (string) $config->get('whatsapp.meta.access_token', '')
+            : '';
+
         $this->whatsAppClient->send(new OutgoingWhatsAppMessage(
             phone: $phone,
             content: $content,
             instanceName: $instanceName,
+            accessToken: $accessToken !== '' ? $accessToken : null,
         ));
     }
 }

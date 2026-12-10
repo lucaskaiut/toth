@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Core\AI\Contracts\AiClient;
+use App\Core\AI\Contracts\AudioTranscriber;
 use App\Core\Integration\Contracts\ExternalToolClient;
 use App\Core\Whatsapp\Contracts\WhatsAppClient;
+use App\Integrations\AI\OpenAiAudioTranscriber;
 use App\Integrations\AI\OpenAICompatible\OpenAiCompatibleClient;
 use App\Integrations\ExternalTools\HttpExternalToolClient;
 use App\Integrations\Whatsapp\Evolution\EvolutionWebhookParser;
@@ -51,6 +53,13 @@ class IntegrationServiceProvider extends ServiceProvider
                 ),
                 default => throw new InvalidArgumentException("Driver de IA não suportado: {$driver}"),
             };
+        });
+
+        $this->app->singleton(AudioTranscriber::class, function ($app) {
+            return new OpenAiAudioTranscriber(
+                timeout: (int) config('ai.timeout'),
+                integrationLogService: $app->make(\App\Modules\IntegrationLog\Domain\Services\IntegrationLogService::class),
+            );
         });
 
         $this->app->singleton(ExternalToolClient::class, function ($app) {

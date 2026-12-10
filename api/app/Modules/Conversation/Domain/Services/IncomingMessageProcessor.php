@@ -2,17 +2,21 @@
 
 namespace App\Modules\Conversation\Domain\Services;
 
+use App\Core\AI\Contracts\AudioTranscriber;
 use App\Core\Whatsapp\Contracts\WhatsAppClient;
 use App\Core\Whatsapp\DTOs\IncomingWhatsAppMessage;
 use App\Modules\CompanyConfig\Domain\Models\CompanyConfig;
+use App\Modules\CompanyConfig\Domain\Services\CompanyConfigResolver;
 use App\Modules\Conversation\Domain\Enums\MessageOrigin;
 use App\Modules\Conversation\Domain\Jobs\DebouncedProcessConversationAiJob;
 use App\Modules\Conversation\Domain\Services\ConversationAttendanceService;
+use App\Modules\FollowUp\Domain\Services\FollowUpService;
 use App\Modules\Lead\Domain\Services\LeadService;
 use App\Modules\Lead\Domain\Services\PipelineStageService;
 use App\Modules\Realtime\Events\MessageCreated;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class IncomingMessageProcessor
 {
@@ -23,6 +27,8 @@ class IncomingMessageProcessor
         private readonly ConversationService $conversationService,
         private readonly MessageService $messageService,
         private readonly ConversationAttendanceService $attendanceService,
+        private readonly AudioTranscriber $audioTranscriber,
+        private readonly FollowUpService $followUpService,
     ) {}
 
     public function handleWebhook(array $payload): void
@@ -51,7 +57,9 @@ class IncomingMessageProcessor
             \App\Modules\Company\Domain\Models\Company::query()->findOrFail($companyId),
         );
 
-        DB::transaction(function () use ($incoming, $companyId) {
+        $content = $this->resolveMessageContent($incoming, $companyId);
+
+        DB::transaction(function () use ($incoming, $companyId, $content) {
             $lead = $this->leadService->findOrCreateByPhoneForCompany(
                 $companyId,
                 $incoming->phone,
@@ -60,10 +68,12 @@ class IncomingMessageProcessor
 
             $conversation = $this->conversationService->findOrCreateForLeadId($lead->id, $companyId);
 
+            $this->followUpService->cancelPendingForConversation($conversation->id, 'customer_replied');
+
             $message = $this->messageService->store(
                 $conversation,
                 MessageOrigin::Customer,
-                $incoming->content,
+                $content,
             );
 
             broadcast(new MessageCreated($companyId, $message))->toOthers();
@@ -93,5 +103,39 @@ class IncomingMessageProcessor
                 DebouncedProcessConversationAiJob::dispatch($conversation->id, $companyId)->delay($delaySeconds);
             });
         });
+    }
+
+    private function resolveMessageContent(IncomingWhatsAppMessage $incoming, int $companyId): string
+    {
+        if ($incoming->mediaType !== 'audio' || $incoming->mediaId === null) {
+            return $incoming->content;
+        }
+
+        if (! method_exists($this->whatsAppClient, 'downloadMedia')) {
+            return $incoming->content;
+        }
+
+        try {
+            $config = new CompanyConfigResolver($companyId);
+            $accessToken = (string) $config->get('whatsapp.meta.access_token', '');
+            $media = $this->whatsAppClient->downloadMedia(
+                $incoming->mediaId,
+                $accessToken !== '' ? $accessToken : null,
+            );
+
+            $transcription = $this->audioTranscriber->transcribe(
+                $media['content'],
+                $media['mime_type'] ?? ($incoming->mimeType ?: 'audio/ogg'),
+                $companyId,
+            );
+
+            if ($transcription !== null && $transcription !== '') {
+                return "[Áudio transcrito] {$transcription}";
+            }
+        } catch (Throwable) {
+            // Mantém o conteúdo fallback caso o download ou a transcrição falhem.
+        }
+
+        return $incoming->content;
     }
 }

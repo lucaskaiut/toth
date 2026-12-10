@@ -8,6 +8,7 @@ return [
     'debounce_seconds' => (int) env('AI_DEBOUNCE_SECONDS', 10),
     'summary_max_length' => (int) env('AI_SUMMARY_MAX_LENGTH', 800),
     'default_model' => env('AI_DEFAULT_MODEL', 'gpt-4o-mini'),
+    'transcription_model' => env('AI_TRANSCRIPTION_MODEL', 'gpt-4o-mini-transcribe'),
     'fallback_message' => env('AI_FALLBACK_MESSAGE', 'Olá! Como posso ajudar você hoje?'),
     'tool_error_handoff_message' => env(
         'AI_TOOL_ERROR_HANDOFF_MESSAGE',

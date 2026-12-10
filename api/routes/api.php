@@ -8,6 +8,7 @@ use App\Modules\Company\Http\Controllers\CompanyWhatsAppSetupController;
 use App\Modules\ExternalIntegration\Http\Controllers\CompanyIntegrationController;
 use App\Modules\CompanyConfig\Http\Controllers\CompanyConfigController;
 use App\Modules\Conversation\Http\Controllers\ConversationController;
+use App\Modules\FollowUp\Http\Controllers\FollowUpRuleController;
 use App\Modules\Lead\Http\Controllers\LeadController;
 use App\Modules\Knowledge\Http\Controllers\KnowledgeSearchController;
 use App\Modules\Knowledge\Http\Controllers\KnowledgeSourceController;
@@ -51,6 +52,8 @@ Route::middleware(['auth:sanctum', 'company'])->group(function () {
     Route::get('/company-configs', [CompanyConfigController::class, 'index']);
     Route::put('/company-configs', [CompanyConfigController::class, 'update']);
     Route::get('/company/integration/status', [CompanyIntegrationController::class, 'status']);
+    Route::get('/follow-ups/rules', [FollowUpRuleController::class, 'index']);
+    Route::put('/follow-ups/rules/{rule}', [FollowUpRuleController::class, 'update']);
 
     Route::prefix('knowledge')->group(function () {
         Route::get('/sources', [KnowledgeSourceController::class, 'index']);
