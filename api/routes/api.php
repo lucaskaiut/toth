@@ -20,6 +20,7 @@ Route::get('/health', HealthController::class);
 
 Route::post('/login', [LoginController::class, 'store']);
 Route::post('/register', [RegisterController::class, 'store']);
+Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify']);
 Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'store']);
 
 Route::middleware(['auth:sanctum', 'company'])->group(function () {

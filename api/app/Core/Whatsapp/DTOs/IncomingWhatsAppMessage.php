@@ -10,5 +10,8 @@ readonly class IncomingWhatsAppMessage
         public string $content,
         public ?string $senderName = null,
         public ?string $externalId = null,
+        public ?string $mediaId = null,
+        public ?string $mediaType = null,
+        public ?string $mimeType = null,
     ) {}
 }

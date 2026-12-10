@@ -5,6 +5,7 @@ namespace App\Modules\CompanyConfig\Domain\Services;
 use App\Modules\Company\Domain\CurrentCompany;
 use App\Modules\CompanyConfig\Domain\Enums\CompanyConfigType;
 use App\Modules\CompanyConfig\Domain\Models\CompanyConfig;
+use App\Modules\CompanyConfig\Domain\Support\CompanyConfigSecret;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -40,6 +41,16 @@ class CompanyConfigService
                 }
 
                 $value = $this->serializeValue($payload['value'], $type);
+
+                if (CompanyConfigSecret::isSecretKey($key)) {
+                    if (CompanyConfigSecret::isMaskedPlaceholder($value)) {
+                        continue;
+                    }
+
+                    if ($value !== null && $value !== '') {
+                        $value = CompanyConfigSecret::encrypt($value);
+                    }
+                }
 
                 CompanyConfig::query()->updateOrCreate(
                     ['company_id' => $companyId, 'key' => $key],

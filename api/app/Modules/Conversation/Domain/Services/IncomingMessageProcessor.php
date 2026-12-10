@@ -39,7 +39,7 @@ class IncomingMessageProcessor
     public function processIncoming(IncomingWhatsAppMessage $incoming): void
     {
         $companyId = CompanyConfig::query()
-            ->where('key', 'evolution.instance_name')
+            ->whereIn('key', ['evolution.instance_name', 'whatsapp.meta.phone_number_id'])
             ->where('value', $incoming->instanceName)
             ->value('company_id');
 
